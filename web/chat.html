@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StyleHub Support</title>
+<style>
+  :root {
+    --indigo: #1F2A6B;
+    --indigo-soft: #3A4690;
+    --chalk: #F5F6FA;
+    --paper: #FFFFFF;
+    --ink: #161B33;
+    --muted: #5B6280;
+    --line: #D9DCE8;
+    --amber-bg: #FFF3D6;
+    --amber-ink: #7A4B00;
+    --err-bg: #FDECEC;
+    --err-ink: #8A1C1C;
+    --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--chalk);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .chat {
+    width: 100%;
+    max-width: 560px;
+    height: min(720px, calc(100dvh - 32px));
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header styled as a garment hang tag */
+  .tag {
+    position: relative;
+    background: var(--indigo);
+    color: #fff;
+    padding: 18px 20px 16px 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .tag::before {            /* punched hole */
+    content: "";
+    position: absolute;
+    left: 24px;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    margin-top: -10px;
+    border-radius: 50%;
+    background: var(--chalk);
+    box-shadow: inset 0 2px 3px rgba(0,0,0,.35);
+  }
+  .tag::after {             /* perforation line */
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    border-bottom: 2px dashed var(--indigo-soft);
+  }
+  .tag h1 { margin: 0; font-size: 1.15rem; font-weight: 650; letter-spacing: .01em; }
+  .tag p { margin: 2px 0 0; font-size: .82rem; color: #C9CEEA; }
+  .tag button {
+    background: transparent;
+    color: #fff;
+    border: 1px solid #7C86C9;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font: inherit;
+    font-size: .85rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .tag button:hover { background: var(--indigo-soft); }
+
+  /* Messages */
+  .log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 18px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .msg {
+    max-width: 82%;
+    padding: 10px 14px;
+    border-radius: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .msg.customer {
+    align-self: flex-end;
+    background: var(--indigo);
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+  .msg.assistant {
+    align-self: flex-start;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-bottom-left-radius: 4px;
+  }
+  .msg.escalated {
+    background: var(--amber-bg);
+    border-color: #E8C27A;
+    color: var(--amber-ink);
+  }
+  .msg.escalated .note { display: block; font-weight: 650; margin-bottom: 2px; }
+  .msg.error {
+    align-self: stretch;
+    max-width: 100%;
+    background: var(--err-bg);
+    border: 1px solid #F0BCBC;
+    color: var(--err-ink);
+    border-radius: 10px;
+    font-size: .92rem;
+  }
+  .msg.error .detail { display: block; margin-top: 4px; font-size: .82rem; opacity: .85; }
+   .msg.agent {
+    align-self: flex-start;
+    background: #E9F7EF;
+    border: 1px solid #A9D8BC;
+    color: #14532D;
+    border-bottom-left-radius: 4px;
+  }
+  .msg.agent .note { display: block; font-weight: 650; margin-bottom: 2px; }
+  .typing {
+    align-self: flex-start;
+    display: inline-flex;
+    gap: 5px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    border-bottom-left-radius: 4px;
+  }
+  .typing span {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted);
+    animation: blink 1.1s infinite ease-in-out;
+  }
+  .typing span:nth-child(2) { animation-delay: .15s; }
+  .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  /* Composer */
+  .composer { padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+  .row { display: flex; gap: 10px; align-items: flex-end; }
+  textarea {
+    flex: 1;
+    resize: none;
+    font: inherit;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    max-height: 140px;
+    min-height: 44px;
+  }
+  textarea:disabled { background: var(--chalk); }
+  .send {
+    background: var(--indigo);
+    color: #fff;
+    border: 0;
+    border-radius: 10px;
+    padding: 0 18px;
+    height: 44px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .send:hover:not(:disabled) { background: var(--indigo-soft); }
+  .send:disabled { opacity: .55; cursor: not-allowed; }
+  .meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: .78rem; color: var(--muted); }
+  .meta .count.warn { color: var(--err-ink); font-weight: 600; }
+
+  :focus-visible { outline: 3px solid #8FA0FF; outline-offset: 2px; }
+  @media (max-width: 480px) {
+    body { padding: 0; }
+    .chat { height: 100dvh; border-radius: 0; border: 0; }
+    .msg { max-width: 90%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .typing span { animation: none; opacity: .6; }
+  }
+</style>
+</head>
+<body>
+<main class="chat" aria-label="StyleHub customer support chat">
+  <header class="tag">
+    <div>
+      <h1>StyleHub Support</h1>
+      <p>Replies in seconds. Human team: Mon to Sat, 8am to 6pm</p>
+    </div>
+    <button type="button" id="newChat">New chat</button>
+  </header>
+
+  <div class="log" id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+  <form class="composer" id="form" autocomplete="off">
+    <div class="row">
+      <label for="input" style="position:absolute;left:-9999px">Your message</label>
+      <textarea id="input" rows="1" placeholder="Ask about delivery, returns, sizes or payment" maxlength="1000"></textarea>
+      <button class="send" id="send" type="submit">Send</button>
+    </div>
+    <div class="meta">
+      <span>Please do not share card numbers or passwords in this chat. Messages are processed by AI services to answer you.</span>
+      <span class="count" id="count" aria-live="off"></span>
+    </div>
+  </form>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // Settings. Use /webhook-test/ while testing in the n8n editor, /webhook/ once the workflow is published.
+  var CONFIG = {
+    webhookUrl: "chat.php",
+    businessId: (new URLSearchParams(location.search).get("b") || "stylehub").toLowerCase(),
+    maxLength: 1000,
+    timeoutMs: 90000,
+    showTechnicalDetail: true   // set to false for real customers
+  };
+
+  var log = document.getElementById("log");
+  var form = document.getElementById("form");
+  var input = document.getElementById("input");
+  var sendBtn = document.getElementById("send");
+  var countEl = document.getElementById("count");
+  var newChatBtn = document.getElementById("newChat");
+  var busy = false;
+
+  // ---- identity helpers (storage can be blocked, so every access is guarded) ----
+  function randomId(prefix) {
+    var core;
+    if (window.crypto && crypto.randomUUID) { core = crypto.randomUUID(); }
+    else { core = Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
+    return prefix + core;
+  }
+  function readStore(store, key) { try { return window[store].getItem(key); } catch (e) { return null; } }
+  function writeStore(store, key, value) { try { window[store].setItem(key, value); } catch (e) {} }
+  function removeStore(store, key) { try { window[store].removeItem(key); } catch (e) {} }
+
+  var customerId = readStore("localStorage", "sh_customer_id");
+  if (!customerId) { customerId = randomId("cust_"); writeStore("localStorage", "sh_customer_id", customerId); }
+  var conversationId = readStore("sessionStorage", "sh_conversation_id") || "";
+
+  // ---- rendering (textContent only, so customer text can never inject HTML) ----
+  function scrollDown() { log.scrollTop = log.scrollHeight; }
+
+  function addMessage(role, text, extraClass) {
+    var el = document.createElement("div");
+    el.className = "msg " + role + (extraClass ? " " + extraClass : "");
+    el.textContent = text;
+    log.appendChild(el);
+    scrollDown();
+    return el;
+  }
+  function addEscalated(text) {
+    var el = document.createElement("div");
+    el.className = "msg assistant escalated";
+    var note = document.createElement("span");
+    note.className = "note";
+    note.textContent = "Passed to the support team";
+    el.appendChild(note);
+    el.appendChild(document.createTextNode(text));
+    log.appendChild(el);
+    scrollDown();
+  }
+  function addError(message, detail) {
+    var el = document.createElement("div");
+    el.className = "msg error";
+    el.setAttribute("role", "alert");
+    el.appendChild(document.createTextNode(message));
+    if (detail && CONFIG.showTechnicalDetail) {
+      var d = document.createElement("span");
+      d.className = "detail";
+      d.textContent = detail;
+      el.appendChild(d);
+    }
+    log.appendChild(el);
+    scrollDown();
+  }
+    // ---- replies from a person on the support team ----
+  var POLL_URL = "poll.php";
+  var POLL_MS = 6000;
+  var pollTimer = null;
+  var pollSince = readStore("sessionStorage", "sh_poll_since") || "";
+  function addAgent(text) {
+    var el = document.createElement("div");
+    el.className = "msg agent";
+    var note = document.createElement("span");
+    note.className = "note";
+    note.textContent = "Support team";
+    el.appendChild(note);
+    el.appendChild(document.createTextNode(text));
+    log.appendChild(el);
+    scrollDown();
+  }
+  async function pollOnce() {
+    if (!conversationId) { return; }
+    try {
+      var res = await fetch(POLL_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversation_id: conversationId, since: pollSince })
+      });
+      var data = await res.json();
+      if (!data || data.ok !== true || !Array.isArray(data.messages)) { return; }
+      data.messages.forEach(function (m) {
+        if (m && typeof m.message === "string") { addAgent(m.message); }
+        if (m && m.timestamp && m.timestamp > pollSince) { pollSince = m.timestamp; }
+      });
+      if (data.messages.length) { writeStore("sessionStorage", "sh_poll_since", pollSince); }
+    } catch (e) { /* try again on the next check */ }
+  }
+  function startPolling() {
+    if (pollTimer || !conversationId) { return; }
+    writeStore("sessionStorage", "sh_polling", "1");
+    pollTimer = setInterval(pollOnce, POLL_MS);
+  }
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    removeStore("sessionStorage", "sh_polling");
+    removeStore("sessionStorage", "sh_poll_since");
+    pollSince = "";
+  }
+
+  var typingEl = null;
+  function showTyping() {
+    typingEl = document.createElement("div");
+    typingEl.className = "typing";
+    typingEl.setAttribute("aria-label", "Assistant is typing");
+    typingEl.innerHTML = "<span></span><span></span><span></span>";
+    log.appendChild(typingEl);
+    scrollDown();
+  }
+  function hideTyping() { if (typingEl) { typingEl.remove(); typingEl = null; } }
+
+    var BRANDS = { stylehub: "StyleHub", grandview: "Grandview Hotel" };
+  var brand = BRANDS[CONFIG.businessId] || "Support";
+  document.title = brand + " Support";
+  document.querySelector(".tag h1").textContent = brand + " Support";
+  if (CONFIG.businessId !== "stylehub") { document.querySelector(".tag p").textContent = "Replies in seconds. Front desk open 24 hours"; }
+  function greet() {
+    addMessage("assistant", CONFIG.businessId === "stylehub"
+      ? "Hi, I'm the StyleHub support assistant. Ask me about delivery, returns, sizes, prices or payment."
+      : "Hi, I'm the " + brand + " support assistant. Ask me about rooms, rates, check-in, breakfast or bookings.");
+  }
+
+  // ---- composer state ----
+  function setBusy(state) {
+    busy = state;
+    input.disabled = state;
+    sendBtn.disabled = state;
+    if (!state) { input.focus(); }
+  }
+  function autoGrow() {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 140) + "px";
+  }
+  function updateCount() {
+    var n = input.value.length;
+    if (n > CONFIG.maxLength * 0.8) {
+      countEl.textContent = n + " / " + CONFIG.maxLength;
+      countEl.className = "count" + (n >= CONFIG.maxLength ? " warn" : "");
+    } else {
+      countEl.textContent = "";
+      countEl.className = "count";
+    }
+  }
+
+  // ---- sending ----
+  async function sendMessage(text) {
+    var payload = {
+      business_id: CONFIG.businessId,
+      customer_id: customerId,
+      conversation_id: conversationId,
+      message: text
+    };
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, CONFIG.timeoutMs);
+    var res;
+    try {
+      res = await fetch(CONFIG.webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err && err.name === "AbortError") {
+        return { ok: false, message: "The request took too long. Your message was not sent. Try again.", detail: "Timeout after " + (CONFIG.timeoutMs / 1000) + " seconds." };
+      }
+      return { ok: false, message: "Could not reach the support service. Your message was not sent. Try again in a moment.", detail: "Network or CORS error. Check that n8n is running and the URL in this page is correct." };
+    }
+    clearTimeout(timer);
+
+    var data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+
+    if (res.status === 404) {
+      return { ok: false, message: "The support service is not available right now. Try again later.", detail: "HTTP 404. In n8n, publish the workflow, or click Listen for test event and use the /webhook-test/ URL." };
+    }
+    if (!data || typeof data !== "object") {
+      return { ok: false, message: "The support service sent an unexpected reply. Try again.", detail: "HTTP " + res.status + ", response was not valid JSON." };
+    }
+    if (!res.ok || data.ok !== true) {
+      return { ok: false, message: data.error || "Something went wrong on our side. Try again.", detail: "HTTP " + res.status + (data.error_code ? ", " + data.error_code : "") };
+    }
+    if (typeof data.reply !== "string" || !data.reply) {
+      return { ok: false, message: "The support service sent an empty reply. Try again.", detail: "Field reply was missing." };
+    }
+    return { ok: true, data: data };
+  }
+
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    if (busy) { return; }
+    var text = input.value.trim();
+    if (!text) { addError("Type a message before sending."); return; }
+    if (text.length > CONFIG.maxLength) { addError("Messages can be up to " + CONFIG.maxLength + " characters. Yours is " + text.length + "."); return; }
+
+    addMessage("customer", text);
+    input.value = "";
+    autoGrow();
+    updateCount();
+    setBusy(true);
+    showTyping();
+
+    var result = await sendMessage(text);
+    hideTyping();
+
+    if (result.ok) {
+      var d = result.data;
+      if (d.conversation_id && d.conversation_id !== conversationId) {
+        conversationId = d.conversation_id;
+        writeStore("sessionStorage", "sh_conversation_id", conversationId);
+      }
+      if (d.escalated === true) { addEscalated(d.reply); } else { addMessage("assistant", d.reply); }
+      if (d.escalated === true || d.status === "escalated_existing" || d.status === "followup") { startPolling(); }
+    } else {
+      addError(result.message, result.detail);
+      input.value = text;       // give the text back so nothing is lost
+      autoGrow();
+      updateCount();
+    }
+    setBusy(false);
+  });
+
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  input.addEventListener("input", function () { autoGrow(); updateCount(); });
+
+  newChatBtn.addEventListener("click", function () {
+    if (busy) { return; }
+    conversationId = "";
+    removeStore("sessionStorage", "sh_conversation_id");
+    stopPolling();
+    log.textContent = "";
+    greet();
+    input.focus();
+  });
+
+  greet();
+  if (readStore("sessionStorage", "sh_polling") && conversationId) { startPolling(); pollOnce(); }
+  input.focus();
+})();
+</script>
+</body>
+</html>
