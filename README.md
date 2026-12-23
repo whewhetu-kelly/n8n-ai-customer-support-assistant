@@ -115,7 +115,8 @@ flowchart TD
 ```
 ├── README.md
 ├── images/       screenshots used in this README
-└── workflows/    the seven n8n workflow exports
+├── web/          customer chat and staff reply page (PHP)
+└── workflows/    the 7 n8n workflow exports
 ```
 
 ## Data structure
@@ -147,6 +148,8 @@ One Google Sheet holds the settings, knowledge base and records.
 4. Replace `YOUR_GOOGLE_SHEET_ID` and `YOUR_TELEGRAM_CHAT_ID`.
 5. Run Sync Sheet to Tables once, then publish the workflows.
 6. Set Error Handler as the Error Workflow of the other workflows.
+7. Copy the `web` folder into your XAMPP `htdocs`, copy `config.example.php` to `config.php`, then set your chat secret and a staff password.
+8. Open `chat.html` to chat as a customer and `agent.php` to reply as staff.
 
 ## Credits
 
