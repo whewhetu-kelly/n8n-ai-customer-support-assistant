@@ -1,0 +1,148 @@
+{
+  "name": "cs - cleanup old chats",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      },
+      "name": "Daily 3am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Run Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "operation": "get",
+        "returnAll": true,
+        "dataTableId": {
+          "__rl": true,
+          "value": "cs_messages",
+          "mode": "name"
+        }
+      },
+      "name": "Load Chat Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        288,
+        80
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// How many days of chat history to keep in the fast table. The Google Sheet log is not touched.\nconst RETENTION_DAYS = 30;\n\nconst items = $input.all().map(i => i.json);\nif (items.some(r => r && r.error)) throw new Error('Could not read the history table, so nothing was deleted.');\nconst cutoff = new Date(Date.now() - RETENTION_DAYS * 86400000).toISOString();\nconst old = items.filter(r => r && r.id !== undefined && r.timestamp && String(r.timestamp) < cutoff);\nreturn old.map(r => ({ json: { id: r.id } }));\n"
+      },
+      "name": "Find Old Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "operation": "deleteRows",
+        "options": {},
+        "dataTableId": {
+          "__rl": true,
+          "value": "cs_messages",
+          "mode": "name"
+        }
+      },
+      "name": "Delete Old Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        848,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Daily 3am": {
+      "main": [
+        [
+          {
+            "node": "Load Chat Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Chat Rows": {
+      "main": [
+        [
+          {
+            "node": "Find Old Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Old Rows": {
+      "main": [
+        [
+          {
+            "node": "Delete Old Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Now": {
+      "main": [
+        [
+          {
+            "node": "Load Chat Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}

@@ -1,0 +1,318 @@
+{
+  "name": "cs - analytics report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 20
+            }
+          ]
+        }
+      },
+      "name": "Daily 8pm",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -1568,
+        32
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Run Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1568,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "sheet_id",
+              "value": "YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "a1",
+              "name": "telegram_chat_id",
+              "value": "YOUR_TELEGRAM_CHAT_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Workflow Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1296,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Workflow Settings').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Messages",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Load Messages",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1040,
+        112
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collapse all Messages rows into one item so the next sheet read runs once.\nconst rows = $input.all().map(i => i.json).filter(r => r && r.conversation_id && r.role);\nconst failed = $input.all().some(i => i.json && i.json.error);\nreturn [{ json: { messages: rows, messages_failed: failed } }];\n"
+      },
+      "name": "Pack Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -784,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Workflow Settings').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Escalations",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Load Escalations",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -528,
+        112
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the report rows from the Messages and Escalations sheets.\nconst packed = $('Pack Messages').first().json;\nconst escRows = $input.all().map(i => i.json).filter(r => r && r.escalation_id);\nconst now = new Date();\nconst dayAgo = new Date(now.getTime() - 24 * 3600 * 1000).toISOString();\nconst today = now.toISOString().slice(0, 10);\n\nfunction top(counts, n) {\n  return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => k + ':' + v).join('; ');\n}\nfunction build(msgs, escs, period) {\n  const sorted = [...msgs].sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));\n  const customers = sorted.filter(r => r.role === 'customer');\n  const assistants = sorted.filter(r => r.role === 'assistant');\n  const answered = assistants.filter(r => String(r.status) === 'answered').length;\n  const escalated = assistants.filter(r => String(r.status).startsWith('escalated')).length;\n  const unansweredRows = assistants.filter(r => String(r.status) === 'no_answer');\n  const errors = assistants.filter(r => String(r.status) === 'error').length;\n\n  const cat = {};\n  customers.forEach(r => { const k = r.category || 'other'; cat[k] = (cat[k] || 0) + 1; });\n  const kb = {};\n  assistants.forEach(r => String(r.kb_ids || '').split(',').map(x => x.trim()).filter(Boolean).forEach(id => { kb[id] = (kb[id] || 0) + 1; }));\n\n  const examples = unansweredRows.slice(-5).map(a => {\n    const prior = customers.filter(c => c.conversation_id === a.conversation_id && String(c.timestamp) <= String(a.timestamp)).pop();\n    return prior ? String(prior.message).slice(0, 80) : '';\n  }).filter(Boolean).join(' | ');\n\n  const total = customers.length;\n  return {\n    report_date: today,\n    period,\n    total_enquiries: total,\n    answered_automatically: answered,\n    escalated,\n    unanswered: unansweredRows.length,\n    errors,\n    automation_rate: total ? Math.round((answered / total) * 100) + '%' : '0%',\n    top_categories: top(cat, 3),\n    top_kb_entries: top(kb, 3),\n    unanswered_examples: examples\n  };\n}\n\nconst allMsgs = packed.messages;\nconst last24 = allMsgs.filter(r => String(r.timestamp) >= dayAgo);\nconst rows = [build(last24, escRows, 'last_24h'), build(allMsgs, escRows, 'all_time')];\nconst r = rows[0];\nconst summary = 'Support report, last 24 hours: ' + r.total_enquiries + ' enquiries, ' + r.answered_automatically + ' answered automatically, ' +\n  r.escalated + ' escalated, ' + r.unanswered + ' unanswered. Top categories: ' + (r.top_categories || 'none') + '.';\nconst safeSummary = summary.replace(/([_*`\\[])/g, '\\\\$1');   // Telegram reads _ * ` [ as formatting\nreturn [{ json: { rows, summary: safeSummary, open_escalations: escRows.filter(e => String(e.status) === 'open').length } }];\n"
+      },
+      "name": "Compute Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per report row so the sheet node appends both.\nconst d = $input.first().json;\nreturn d.rows.map(json => ({ json }));\n"
+      },
+      "name": "Report Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Workflow Settings').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Analytics",
+          "mode": "name"
+        },
+        "options": {},
+        "operation": "append",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [],
+          "schema": []
+        }
+      },
+      "name": "Save Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        272,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Workflow Settings').first().json.telegram_chat_id }}",
+        "text": "={{ $json.summary + ' Open escalations: ' + $json.open_escalations }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Notify Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        224
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Daily 8pm": {
+      "main": [
+        [
+          {
+            "node": "Workflow Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Settings": {
+      "main": [
+        [
+          {
+            "node": "Load Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Messages": {
+      "main": [
+        [
+          {
+            "node": "Pack Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pack Messages": {
+      "main": [
+        [
+          {
+            "node": "Load Escalations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Escalations": {
+      "main": [
+        [
+          {
+            "node": "Compute Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Metrics": {
+      "main": [
+        [
+          {
+            "node": "Report Rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Rows": {
+      "main": [
+        [
+          {
+            "node": "Save Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Now": {
+      "main": [
+        [
+          {
+            "node": "Workflow Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}

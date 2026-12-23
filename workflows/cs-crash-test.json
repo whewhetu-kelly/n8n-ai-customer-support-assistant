@@ -1,0 +1,53 @@
+{
+  "name": "cs - crash test",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "crash-test",
+        "options": {}
+      },
+      "name": "Crash Test Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        320,
+        -128
+      ],
+      "webhookId": "2ee9bac5-e287-5907-a1d9-42b5b4993e00"
+    },
+    {
+      "parameters": {
+        "jsCode": "throw new Error('Crash test: this error is on purpose to check the alert.');"
+      },
+      "name": "Fail On Purpose",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        -128
+      ]
+    }
+  ],
+  "connections": {
+    "Crash Test Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fail On Purpose",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

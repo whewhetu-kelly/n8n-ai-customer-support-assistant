@@ -1,0 +1,579 @@
+{
+  "name": "cs - sync sheet to tables",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Run Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0",
+              "name": "sheet_id",
+              "value": "YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "Workflow Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        272,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "cs_config",
+        "columns": {
+          "column": [
+            {
+              "name": "scope"
+            },
+            {
+              "name": "key"
+            },
+            {
+              "name": "value"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "name": "Ensure cs_config",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        528,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "cs_kb",
+        "columns": {
+          "column": [
+            {
+              "name": "kb_id"
+            },
+            {
+              "name": "business_id"
+            },
+            {
+              "name": "category"
+            },
+            {
+              "name": "title"
+            },
+            {
+              "name": "content"
+            },
+            {
+              "name": "keywords"
+            },
+            {
+              "name": "active"
+            },
+            {
+              "name": "last_updated"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "name": "Ensure cs_kb",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        784,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "cs_messages",
+        "columns": {
+          "column": [
+            {
+              "name": "timestamp"
+            },
+            {
+              "name": "conversation_id"
+            },
+            {
+              "name": "customer_id"
+            },
+            {
+              "name": "business_id"
+            },
+            {
+              "name": "role"
+            },
+            {
+              "name": "message"
+            },
+            {
+              "name": "category"
+            },
+            {
+              "name": "kb_ids"
+            },
+            {
+              "name": "confidence"
+            },
+            {
+              "name": "escalated"
+            },
+            {
+              "name": "status"
+            },
+            {
+              "name": "reference"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "name": "Ensure cs_messages",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Workflow Settings').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Config",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Load Config Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1312,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collect the Config sheet rows. If the sheet could not be read, stop and keep the old copy.\nconst items = $input.all().map(i => i.json);\nif (items.some(r => r && r.error)) throw new Error('The Config sheet could not be read, so the old copy was kept.');\nconst rows = items.filter(r => r && r.key).map(r => ({\n  scope: String(r.scope === undefined || r.scope === null ? '' : r.scope),\n  key: String(r.key),\n  value: String(r.value === undefined || r.value === null ? '' : r.value)\n}));\nif (rows.length === 0) throw new Error('The Config sheet returned no rows, so the old copy was kept.');\nreturn [{ json: { rows } }];\n"
+      },
+      "name": "Pack Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "neq",
+              "keyValue": "__none__"
+            }
+          ]
+        },
+        "operation": "deleteRows",
+        "options": {},
+        "dataTableId": {
+          "__rl": true,
+          "value": "cs_config",
+          "mode": "name"
+        }
+      },
+      "name": "Clear cs_config",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1824,
+        80
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Pack Config').first().json.rows.map(json => ({ json }));\n"
+      },
+      "name": "Unpack Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "optimizeBulk": true
+        },
+        "dataTableId": {
+          "__rl": true,
+          "value": "cs_config",
+          "mode": "name"
+        }
+      },
+      "name": "Insert cs_config",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2352,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Workflow Settings').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "KnowledgeBase",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Load KB Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2608,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collect the KnowledgeBase sheet rows. If the sheet could not be read, stop and keep the old copy.\nconst items = $input.all().map(i => i.json);\nif (items.some(r => r && r.error)) throw new Error('The KnowledgeBase sheet could not be read, so the old copy was kept.');\nconst t = v => String(v === undefined || v === null ? '' : v);\nconst rows = items.filter(r => r && r.kb_id).map(r => ({\n  kb_id: t(r.kb_id), business_id: t(r.business_id), category: t(r.category), title: t(r.title),\n  content: t(r.content), keywords: t(r.keywords), active: t(r.active || 'TRUE'), last_updated: t(r.last_updated)\n}));\nif (rows.length === 0) throw new Error('The KnowledgeBase sheet returned no rows, so the old copy was kept.');\nreturn [{ json: { rows } }];\n"
+      },
+      "name": "Pack KB",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2864,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "kb_id",
+              "condition": "neq",
+              "keyValue": "__none__"
+            }
+          ]
+        },
+        "operation": "deleteRows",
+        "options": {},
+        "dataTableId": {
+          "__rl": true,
+          "value": "cs_kb",
+          "mode": "name"
+        }
+      },
+      "name": "Clear cs_kb",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        80
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Pack KB').first().json.rows.map(json => ({ json }));\n"
+      },
+      "name": "Unpack KB",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3392,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "optimizeBulk": true
+        },
+        "dataTableId": {
+          "__rl": true,
+          "value": "cs_kb",
+          "mode": "name"
+        }
+      },
+      "name": "Insert cs_kb",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3648,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Workflow Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Settings": {
+      "main": [
+        [
+          {
+            "node": "Ensure cs_config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure cs_config": {
+      "main": [
+        [
+          {
+            "node": "Ensure cs_kb",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure cs_kb": {
+      "main": [
+        [
+          {
+            "node": "Ensure cs_messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure cs_messages": {
+      "main": [
+        [
+          {
+            "node": "Load Config Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Config Sheet": {
+      "main": [
+        [
+          {
+            "node": "Pack Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pack Config": {
+      "main": [
+        [
+          {
+            "node": "Clear cs_config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear cs_config": {
+      "main": [
+        [
+          {
+            "node": "Unpack Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Config": {
+      "main": [
+        [
+          {
+            "node": "Insert cs_config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert cs_config": {
+      "main": [
+        [
+          {
+            "node": "Load KB Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load KB Sheet": {
+      "main": [
+        [
+          {
+            "node": "Pack KB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pack KB": {
+      "main": [
+        [
+          {
+            "node": "Clear cs_kb",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear cs_kb": {
+      "main": [
+        [
+          {
+            "node": "Unpack KB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack KB": {
+      "main": [
+        [
+          {
+            "node": "Insert cs_kb",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Now": {
+      "main": [
+        [
+          {
+            "node": "Workflow Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}

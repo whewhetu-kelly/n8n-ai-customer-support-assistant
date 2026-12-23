@@ -1,0 +1,554 @@
+{
+  "name": "cs - human replies",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agent-reply",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Agent Reply Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -784,
+        64
+      ],
+      "webhookId": "c64726d5-e728-5950-b1c2-c4cd05aa388f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "CS Chat Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// A staff reply arriving from the staff reply page.\nconst ID_RE = /^[A-Za-z0-9_-]{8,64}$/;\nconst BIZ_RE = /^[a-z0-9_-]{1,40}$/;\nconst raw = $input.first().json || {};\nconst body = (raw.body && typeof raw.body === 'object') ? raw.body : {};\nconst fail = (code, msg) => [{ json: { valid: false, status: 400, error_code: code, error_message: msg } }];\n\nif (typeof body.conversation_id !== 'string' || !ID_RE.test(body.conversation_id)) return fail('CONVERSATION_INVALID', 'Invalid conversation.');\nif (typeof body.business_id !== 'string' || !BIZ_RE.test(body.business_id)) return fail('BUSINESS_INVALID', 'Invalid business.');\nconst message = typeof body.message === 'string' ? body.message.replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, '').trim() : '';\nif (!message) return fail('MESSAGE_EMPTY', 'Type a reply first.');\nif (message.length > 1000) return fail('MESSAGE_TOO_LONG', 'Replies can be up to 1000 characters.');\nconst reference = (typeof body.reference === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(body.reference)) ? body.reference : '';\nreturn [{ json: { valid: true, clean: { conversation_id: body.conversation_id, business_id: body.business_id, message, reference } } }];\n"
+      },
+      "name": "Validate Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -528,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "If Reply Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -256,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Invalid request: return the validation error to the chat page.\nconst d = $input.first().json;\nreturn [{ json: {\n  statusCode: d.status || 400,\n  response: { ok: false, error_code: d.error_code, error: d.error_message }\n} }];\n"
+      },
+      "name": "Build Reply Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "name": "Respond Reply Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        272,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row for the history table. Every value is text.\nconst c = $input.first().json.clean;\nreturn [{ json: {\n  timestamp: new Date().toISOString(), conversation_id: c.conversation_id, customer_id: 'agent', business_id: c.business_id,\n  role: 'agent', message: c.message, category: '', kb_ids: '', confidence: '', escalated: 'false', status: 'agent_reply', reference: c.reference\n} }];\n"
+      },
+      "name": "Build Agent Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {},
+        "dataTableId": {
+          "__rl": true,
+          "value": "cs_messages",
+          "mode": "name"
+        }
+      },
+      "name": "Save Agent Reply",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $('Build Agent Row').first().json;\nreturn [{ json: { statusCode: 200, response: { ok: true, timestamp: r.timestamp } } }];\n"
+      },
+      "name": "Reply Ok",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "name": "Respond Reply Ok",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        784,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The same row for the Google Sheets log.\nconst r = $('Build Agent Row').first().json;\nreturn [{ json: { ...r, latency_ms: '', timing: '' } }];\n"
+      },
+      "name": "Agent Row For Sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Messages",
+          "mode": "name"
+        },
+        "options": {},
+        "operation": "append",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null,
+          "matchingColumns": [],
+          "schema": []
+        }
+      },
+      "name": "Log Agent Reply",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1312,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "reply-poll",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Reply Poll Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -784,
+        480
+      ],
+      "webhookId": "5259c361-f230-563c-8755-0f49a8d45b02",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "CS Chat Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// A request for the messages of one chat.\nconst ID_RE = /^[A-Za-z0-9_-]{8,64}$/;\nconst raw = $input.first().json || {};\nconst body = (raw.body && typeof raw.body === 'object') ? raw.body : {};\nconst fail = (code, msg) => [{ json: { valid: false, status: 400, error_code: code, error_message: msg } }];\nif (typeof body.conversation_id !== 'string' || !ID_RE.test(body.conversation_id)) return fail('CONVERSATION_INVALID', 'Invalid conversation.');\nconst since = (typeof body.since === 'string' && /^[0-9TZ:.+\\-]{0,40}$/.test(body.since)) ? body.since : '';\nconst mode = body.mode === 'all' ? 'all' : 'agent';\nreturn [{ json: { valid: true, clean: { conversation_id: body.conversation_id, since, mode } } }];\n"
+      },
+      "name": "Validate Poll",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -528,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "If Poll Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -256,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Invalid request: return the validation error to the chat page.\nconst d = $input.first().json;\nreturn [{ json: {\n  statusCode: d.status || 400,\n  response: { ok: false, error_code: d.error_code, error: d.error_message }\n} }];\n"
+      },
+      "name": "Build Poll Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "name": "Respond Poll Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        272,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversation_id",
+              "keyValue": "={{ $json.clean.conversation_id }}"
+            }
+          ]
+        },
+        "operation": "get",
+        "limit": 100,
+        "orderBy": true,
+        "dataTableId": {
+          "__rl": true,
+          "value": "cs_messages",
+          "mode": "name"
+        }
+      },
+      "name": "Load Conversation",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        432
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Choose which messages of the chat to return.\nconst q = $('Validate Poll').first().json.clean;\nconst items = $input.all().map(i => i.json);\nif (items.some(r => r && r.error)) {\n  return [{ json: { statusCode: 502, response: { ok: false, error_code: 'HISTORY_UNAVAILABLE', error: 'Messages are not available right now.' } } }];\n}\nlet rows = items.filter(r => r && r.conversation_id && r.role && r.message !== undefined && r.message !== '');\nrows.sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));\nif (q.mode === 'agent') rows = rows.filter(r => String(r.role) === 'agent' && String(r.timestamp) > q.since);\nconst messages = rows.map(r => ({\n  timestamp: String(r.timestamp), role: String(r.role), message: String(r.message),\n  business_id: String(r.business_id || ''), reference: String(r.reference || '')\n}));\nreturn [{ json: { statusCode: 200, response: { ok: true, messages, server_time: new Date().toISOString() } } }];\n"
+      },
+      "name": "Pick Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "name": "Respond Poll",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        528,
+        432
+      ]
+    }
+  ],
+  "connections": {
+    "Agent Reply Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Reply": {
+      "main": [
+        [
+          {
+            "node": "If Reply Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Reply Valid": {
+      "main": [
+        [
+          {
+            "node": "Build Agent Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Reply Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Agent Row": {
+      "main": [
+        [
+          {
+            "node": "Save Agent Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Agent Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply Ok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Ok": {
+      "main": [
+        [
+          {
+            "node": "Respond Reply Ok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond Reply Ok": {
+      "main": [
+        [
+          {
+            "node": "Agent Row For Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Row For Sheet": {
+      "main": [
+        [
+          {
+            "node": "Log Agent Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reply Error": {
+      "main": [
+        [
+          {
+            "node": "Respond Reply Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Poll Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Poll": {
+      "main": [
+        [
+          {
+            "node": "If Poll Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Poll Valid": {
+      "main": [
+        [
+          {
+            "node": "Load Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Poll Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Conversation": {
+      "main": [
+        [
+          {
+            "node": "Pick Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Messages": {
+      "main": [
+        [
+          {
+            "node": "Respond Poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Poll Error": {
+      "main": [
+        [
+          {
+            "node": "Respond Poll Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}
